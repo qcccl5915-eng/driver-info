@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>北部職業駕駛體檢院所查詢｜台北・新北・桃園</title>
+<style>
+  :root { --main:#0b5cad; --bg:#f4f7fb; --card:#fff; --muted:#667; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; background:var(--bg); color:#222; }
+  header { background:var(--main); color:#fff; padding:24px 16px; text-align:center; }
+  header h1 { margin:0 0 6px; font-size:1.6rem; }
+  header p { margin:0; opacity:.9; font-size:.95rem; }
+  main { max-width:1000px; margin:0 auto; padding:16px; }
+  .notice { background:#fff8e1; border-left:4px solid #f0a500; padding:10px 14px; border-radius:6px; font-size:.9rem; margin-bottom:16px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .tabs button { border:1px solid var(--main); background:#fff; color:var(--main); padding:8px 16px; border-radius:20px; cursor:pointer; font-size:.95rem; }
+  .tabs button.active { background:var(--main); color:#fff; }
+  #search { flex:1; min-width:200px; padding:9px 12px; border:1px solid #ccd; border-radius:8px; font-size:.95rem; }
+  #district { padding:9px; border:1px solid #ccd; border-radius:8px; }
+  .count { color:var(--muted); font-size:.9rem; margin:6px 0 12px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:12px; }
+  .card { background:var(--card); border-radius:10px; padding:14px 16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+  .card h3 { margin:0 0 6px; font-size:1.05rem; }
+  .tag { display:inline-block; font-size:.75rem; padding:2px 8px; border-radius:10px; background:#e6f0fb; color:var(--main); margin-right:4px; }
+  .tag.sample { background:#fde2e2; color:#b00; }
+  .card p { margin:4px 0; font-size:.9rem; }
+  .card a { color:var(--main); text-decoration:none; }
+  .card .actions { margin-top:8px; display:flex; gap:12px; font-size:.9rem; }
+  .empty { text-align:center; color:var(--muted); padding:40px 0; }
+  details { margin-top:28px; background:#fff; padding:12px 16px; border-radius:8px; font-size:.9rem; }
+  textarea { width:100%; height:120px; font-family:monospace; font-size:.85rem; }
+  footer { text-align:center; color:var(--muted); font-size:.8rem; padding:24px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🚚 北部職業駕駛體檢院所查詢</h1>
+  <p>台北市・新北市・桃園市　可辦理職業駕照體格檢查之醫療院所</p>
+</header>
+
+<main>
+  <div class="notice">
+    ⚠️ 體檢院所資格可能變動，前往前請<strong>先致電院所確認</strong>是否受理職業駕駛體檢、看診時段及是否需預約，並以<a href="https://www.thb.gov.tw/" target="_blank" rel="noopener">交通部公路局</a>公告為準。
+  </div>
+
+  <div class="controls">
+    <div class="tabs" id="tabs">
+      <button data-city="全部" class="active">全部</button>
+      <button data-city="台北市">台北市</button>
+      <button data-city="新北市">新北市</button>
+      <button data-city="桃園市">桃園市</button>
+    </div>
+    <select id="district"><option value="">所有行政區</option></select>
+    <input id="search" type="search" placeholder="搜尋院所名稱、地址…">
+  </div>
+  <div class="count" id="count"></div>
+  <div class="grid" id="list"></div>
+
+  <details style="display:none">
+    <summary><strong>🛠 管理者：匯入／更新院所資料 (CSV)</strong></summary>
+    <p>欄位順序：<code>縣市,行政區,院所名稱,地址,電話,體檢時間,備註</code>（第一列為標題）。可上傳檔案或直接貼上，匯入後存在本機瀏覽器。</p>
+    <input type="file" id="file" accept=".csv,text/csv">
+    <textarea id="csvText" placeholder="縣市,行政區,院所名稱,地址,電話,體檢時間,備註"></textarea>
+    <button id="importBtn">匯入</button>
+    <button id="resetBtn">還原預設資料</button>
+    <button id="exportBtn">匯出目前資料 CSV</button>
+  </details>
+</main>
+<footer>資料最後更新：<span id="updated">—</span>　|　僅供參考，請以官方公告為準</footer>
+
+<script>
+/* ===== 預設資料（共39筆）=====
+ * 欄位：city 縣市, district 行政區, name 院所名稱, address 地址, phone 電話, hours 體檢時間, note 備註
+ */
+const DEFAULT_UPDATED = "2026-12-10";
+const DEFAULT_DATA = [
+ {
+  "city": "台北市",
+  "district": "大同區",
+  "name": "臺北市立聯合醫院（中興院區）",
+  "address": "台北市大同區鄭州路145號",
+  "phone": "(02) 2552-3234",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "大安區",
+  "name": "臺北市立聯合醫院（仁愛院區）",
+  "address": "台北市大安區仁愛路四段10號",
+  "phone": "(02) 2709-3600",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "中正區",
+  "name": "臺北市立聯合醫院（和平婦幼院區）",
+  "address": "台北市中正區中華路二段33號",
+  "phone": "(02) 2388-9595",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "士林區",
+  "name": "臺北市立聯合醫院（陽明院區）",
+  "address": "台北市士林區雨聲街105號",
+  "phone": "(02) 2835-3456",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "南港區",
+  "name": "臺北市立聯合醫院（忠孝院區）",
+  "address": "台北市南港區同德路87號",
+  "phone": "(02) 2786-1288",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "松山區",
+  "name": "臺安醫院",
+  "address": "台北市松山區八德路二段424號",
+  "phone": "(02) 2771-8151",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "士林區",
+  "name": "新光吳火獅紀念醫院",
+  "address": "台北市士林區文昌路95號",
+  "phone": "(02) 2833-2211",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "內湖區",
+  "name": "三軍總醫院（內湖院區）",
+  "address": "台北市內湖區成功路二段325號",
+  "phone": "(02) 8792-3311",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "松山區",
+  "name": "三軍總醫院（松山分院）",
+  "address": "台北市松山區健康路131號",
+  "phone": "(02) 2764-2151",
+  "hours": "",
+  "note": "總機轉體檢科"
+ },
+ {
+  "city": "台北市",
+  "district": "北投區",
+  "name": "臺北榮民總醫院",
+  "address": "台北市北投區石牌路二段201號",
+  "phone": "(02) 2871-2121",
+  "hours": "",
+  "note": "總機轉家醫科體檢室"
+ },
+ {
+  "city": "台北市",
+  "district": "文山區",
+  "name": "臺北市立萬芳醫院",
+  "address": "台北市文山區興隆路三段111號",
+  "phone": "(02) 2930-7930",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "大安區",
+  "name": "國泰綜合醫院",
+  "address": "台北市大安區仁愛路四段280號",
+  "phone": "(02) 2708-2121",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "中正區",
+  "name": "國立臺灣大學醫學院附設醫院（總院）",
+  "address": "台北市中正區中山南路7號",
+  "phone": "(02) 2312-3456",
+  "hours": "",
+  "note": "總機轉家醫部體檢"
+ },
+ {
+  "city": "台北市",
+  "district": "中山區",
+  "name": "馬偕紀念醫院（台北院區）",
+  "address": "台北市中山區中山北路二段92號",
+  "phone": "(02) 2543-3535",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "信義區",
+  "name": "臺北醫學大學附設醫院",
+  "address": "台北市信義區吳興街252號",
+  "phone": "(02) 2737-2181",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "台北市",
+  "district": "北投區",
+  "name": "振興醫院",
+  "address": "台北市北投區振興街45號",
+  "phone": "(02) 2826-4400",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "三重區",
+  "name": "新北市立聯合醫院（三重院區）",
+  "address": "新北市三重區新北大道一段3號",
+  "phone": "(02) 2982-9111",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "板橋區",
+  "name": "新北市立聯合醫院（板橋院區）",
+  "address": "新北市板橋區英士路198號",
+  "phone": "(02) 2257-5151",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "新莊區",
+  "name": "衛生福利部臺北醫院",
+  "address": "新北市新莊區思源路127號",
+  "phone": "(02) 2276-5566",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "板橋區",
+  "name": "亞東紀念醫院",
+  "address": "新北市板橋區南雅南路二段21號",
+  "phone": "(02) 8966-7000",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "新北市",
+  "district": "中和區",
+  "name": "衛生福利部雙和醫院",
+  "address": "新北市中和區中正路291號",
+  "phone": "(02) 2249-0088",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "新北市",
+  "district": "新店區",
+  "name": "台北慈濟醫院",
+  "address": "新北市新店區建國路289號",
+  "phone": "(02) 6628-9779",
+  "hours": "",
+  "note": "總機轉預防醫學中心"
+ },
+ {
+  "city": "新北市",
+  "district": "新店區",
+  "name": "天主教耕莘醫院（新店總院）",
+  "address": "新北市新店區中正路362號",
+  "phone": "(02) 2219-3391",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "新北市",
+  "district": "永和區",
+  "name": "永和耕莘醫院",
+  "address": "新北市永和區國光路123號",
+  "phone": "(02) 2928-6060",
+  "hours": "",
+  "note": "總機轉健康檢查中心"
+ },
+ {
+  "city": "新北市",
+  "district": "三峽區",
+  "name": "恩主公醫院",
+  "address": "新北市三峽區復興路399號",
+  "phone": "(02) 2672-3456",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "新北市",
+  "district": "淡水區",
+  "name": "淡水馬偕紀念醫院",
+  "address": "新北市淡水區民生路45號",
+  "phone": "(02) 2809-4661",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "汐止區",
+  "name": "汐止國泰綜合醫院",
+  "address": "新北市汐止區建成路59巷2號",
+  "phone": "(02) 2648-2121",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "新北市",
+  "district": "泰山區",
+  "name": "輔仁大學附設醫院",
+  "address": "新北市泰山區貴子路69號",
+  "phone": "(02) 8512-8888",
+  "hours": "",
+  "note": "總機轉健康檢查中心"
+ },
+ {
+  "city": "新北市",
+  "district": "新莊區",
+  "name": "新泰綜合醫院",
+  "address": "新北市新莊區新樹路176號",
+  "phone": "(02) 2996-2121",
+  "hours": "",
+  "note": "總機轉體檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "桃園區",
+  "name": "衛生福利部桃園醫院",
+  "address": "桃園市桃園區中山路1492號",
+  "phone": "(03) 369-9721",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "桃園區",
+  "name": "臺北榮民總醫院桃園分院",
+  "address": "桃園市桃園區成功路三段100號",
+  "phone": "(03) 338-4889",
+  "hours": "",
+  "note": "總機轉體檢室"
+ },
+ {
+  "city": "桃園市",
+  "district": "桃園區",
+  "name": "聖保祿醫院",
+  "address": "桃園市桃園區建新街123號",
+  "phone": "(03) 361-3141",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "桃園區",
+  "name": "敏盛綜合醫院（經國院區）",
+  "address": "桃園市桃園區經國路168號",
+  "phone": "(03) 317-9599",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "平鎮區",
+  "name": "聯新國際醫院",
+  "address": "桃園市平鎮區廣泰路77號",
+  "phone": "(03) 494-1234",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "中壢區",
+  "name": "天晟醫院",
+  "address": "桃園市中壢區延平路155號",
+  "phone": "(03) 462-9292",
+  "hours": "",
+  "note": "總機轉健康管理中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "龜山區",
+  "name": "林口長庚紀念醫院",
+  "address": "桃園市龜山區復興街5號",
+  "phone": "(03) 328-1200",
+  "hours": "",
+  "note": "總機轉健診中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "龍潭區",
+  "name": "國軍桃園總醫院",
+  "address": "桃園市龍潭區中興路168號",
+  "phone": "(03) 479-9595",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "楊梅區",
+  "name": "怡仁綜合醫院",
+  "address": "桃園市楊梅區楊新北路321巷30號",
+  "phone": "(03) 485-5566",
+  "hours": "",
+  "note": "總機轉健檢中心"
+ },
+ {
+  "city": "桃園市",
+  "district": "新屋區",
+  "name": "衛生福利部桃園醫院（新屋分院）",
+  "address": "桃園市新屋區新福二路6號",
+  "phone": "(03) 497-1989",
+  "hours": "",
+  "note": "總機轉健檢室"
+ }
+];
+
+const STORE_KEY = "driverExamData_v2";
+let DATA, UPDATED;
+let state = { city:"全部", district:"", q:"" };
+
+function load() {
+  const saved = localStorage.getItem(STORE_KEY);
+  if (saved) { const o = JSON.parse(saved); DATA = o.data; UPDATED = o.updated; }
+  else { DATA = DEFAULT_DATA; UPDATED = DEFAULT_UPDATED; }
+  document.getElementById("updated").textContent = UPDATED;
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function refreshDistricts() {
+  const sel = document.getElementById("district");
+  const ds = [...new Set(DATA.filter(d => state.city==="全部" || d.city===state.city).map(d => d.district).filter(Boolean))].sort();
+  if (!ds.includes(state.district)) state.district = "";
+  sel.innerHTML = `<option value="">所有行政區</option>` + ds.map(d => `<option ${d===state.district?"selected":""}>${esc(d)}</option>`).join("");
+}
+
+function render() {
+  const q = state.q.trim().toLowerCase();
+  const rows = DATA.filter(d =>
+    (state.city==="全部" || d.city===state.city) &&
+    (!state.district || d.district===state.district) &&
+    (!q || [d.name,d.address,d.district,d.note].join(" ").toLowerCase().includes(q)));
+  document.getElementById("count").textContent = `共 ${rows.length} 間院所`;
+  document.getElementById("list").innerHTML = rows.length ? rows.map(d => `
+    <div class="card">
+      <h3>${esc(d.name)}</h3>
+      <span class="tag">${esc(d.city)}</span>${d.district?`<span class="tag">${esc(d.district)}</span>`:""}${d.sample?`<span class="tag sample">範例</span>`:""}
+      <p>📍 ${esc(d.address)}</p>
+      ${d.phone?`<p>📞 <a href="tel:${esc(d.phone.replace(/[^\d+]/g,""))}">${esc(d.phone)}</a></p>`:""}
+      ${d.hours?`<p>🕘 ${esc(d.hours)}</p>`:""}
+      ${d.note?`<p>☎️ 撥打指引：${esc(d.note)}</p>`:""}
+      <div class="actions">
+        <a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.name+" "+d.address)}">🗺 Google 地圖</a>
+      </div>
+    </div>`).join("") : `<div class="empty">找不到符合條件的院所</div>`;
+}
+
+function parseCSV(text) {
+  const rows = []; let row = [], cur = "", inQ = false;
+  for (let i=0; i<text.length; i++) {
+    const c = text[i];
+    if (inQ) { if (c==='"' && text[i+1]==='"') { cur+='"'; i++; } else if (c==='"') inQ=false; else cur+=c; }
+    else if (c==='"') inQ = true;
+    else if (c===",") { row.push(cur); cur=""; }
+    else if (c==="\n" || c==="\r") { if (c==="\r" && text[i+1]==="\n") i++; row.push(cur); rows.push(row); row=[]; cur=""; }
+    else cur += c;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(x => x.trim()));
+}
+
+function importCSV(text) {
+  const rows = parseCSV(text.replace(/^﻿/, ""));
+  if (rows.length < 2) return alert("沒有資料列");
+  const norm = s => s.trim().replace(/^臺/, "台");
+  const data = rows.slice(1).map(r => ({
+    city:norm(r[0]||""), district:(r[1]||"").trim(), name:(r[2]||"").trim(), address:(r[3]||"").trim(),
+    phone:(r[4]||"").trim(), hours:(r[5]||"").trim(), note:(r[6]||"").trim()
+  })).filter(d => d.name && ["台北市","新北市","桃園市"].includes(d.city));
+  if (!data.length) return alert("沒有台北市／新北市／桃園市的資料，請確認欄位順序");
+  const updated = new Date().toISOString().slice(0,10);
+  localStorage.setItem(STORE_KEY, JSON.stringify({ data, updated }));
+  load(); refreshDistricts(); render();
+  alert(`已匯入 ${data.length} 筆`);
+}
+
+document.getElementById("tabs").addEventListener("click", e => {
+  if (e.target.tagName !== "BUTTON") return;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b===e.target));
+  state.city = e.target.dataset.city; refreshDistricts(); render();
+});
+document.getElementById("district").addEventListener("change", e => { state.district = e.target.value; render(); });
+document.getElementById("search").addEventListener("input", e => { state.q = e.target.value; render(); });
+document.getElementById("file").addEventListener("change", e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader(); r.onload = () => importCSV(r.result); r.readAsText(f, "utf-8");
+});
+document.getElementById("importBtn").addEventListener("click", () => importCSV(document.getElementById("csvText").value));
+document.getElementById("resetBtn").addEventListener("click", () => { localStorage.removeItem(STORE_KEY); load(); refreshDistricts(); render(); });
+document.getElementById("exportBtn").addEventListener("click", () => {
+  const q = s => `"${String(s??"").replace(/"/g,'""')}"`;
+  const csv = "﻿縣市,行政區,院所名稱,地址,電話,體檢時間,備註\n" +
+    DATA.map(d => [d.city,d.district,d.name,d.address,d.phone,d.hours,d.note].map(q).join(",")).join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"})); a.download = "driver-exam-north.csv"; a.click();
+});
+
+load(); refreshDistricts(); render();
+</script>
+</body>
+</html>
